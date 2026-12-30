@@ -187,6 +187,13 @@ ip addr
 
 接着就可以使用 `nmcli` 之类的工具连接网络，然后 SSH 进去就行。
 
+同时附加一点，连上网后以防自己会忘先执行
+```sh
+sudo pacman-key --init
+sudo pacman-key --populate archlinuxarm
+```
+初始化一下pacman密钥
+
 > 如果你现在已经能够通过 SSH 连接到你的 Y900，那么恭喜你，本文最折磨人的部分已经结束了。
 >
 > 接下来你可以出去摸一些草, 和你的朋友聊天，并享受你的生活。
