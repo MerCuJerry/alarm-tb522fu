@@ -16,6 +16,8 @@
 
 以及，这里基本上要准备一些基础的刷机工具，例如 9008 和 adb 工具。
 
+然后非常建议你，在这里记录下你当前是以哪个槽位启动的安卓，刷写了linux之后目前暂时还是不能切换槽位的。
+
 ## 一、准备阶段
 
 ### 1. 下载资产
@@ -165,3 +167,45 @@ ip addr
 接着就可以使用 `nmcli` 之类的工具连接网络，然后 SSH 进去就行。
 
 接下来的步骤我有点懒了，而且和原仓库区别不大，可以参考 [**y900-porting**](https://github.com/KIDult2226/y900-porting) 的复现流程中 **2.8** 之后的内容。
+
+### 三、更新内核（请一定看）
+
+在你以后需要更新内核的时候，虽然可以通过直接安装`linux-y900`内核软件包来更新，但还是要首先完成配置
+
+```sh
+sudo nano /etc/y900-bootimg.conf
+```
+文件内容大概如下：
+### **而 · 且 · 一 · 定 · 不 · 要 · 照 · 抄**
+ 
+```conf
+# Uncompressed arm64 kernel with built-in initramfs.
+kernel=/boot/Image
+```
+
+> 不建议改，当然你是小众嘉豪自己打包就无视建议（
+
+```conf
+# Read a boot partition, a full boot image or extracted VBMeta.
+# Required for flash. Example: /dev/disk/by-partlabel/boot_b
+template=
+```
+
+> 理论上来说可以和下面的devices=填写一样，但不建议。你可以自己提取原始boot.img放到boot下面然后填写 `/boot/boot.img`，也可以填写另一个槽位的描述符。
+
+```conf
+# Writable boot partition. Changing this can overwrite Android.
+# Required for backup and flash. Example: /dev/disk/by-partlabel/boot_b
+device=
+```
+
+> 这里切记，填写的时候一定要填当前槽位的boot！！！不然就更新棍木了，而且还会导致modules出现问题。
+
+> AI比我写的好：当前 Linux 从 A 槽启动时填 `/dev/disk/by-partlabel/boot_a`，从 B 槽启动时填 `/dev/disk/by-partlabel/boot_b`。写错可能覆盖 Android，或导致重启后内核与已安装模块不匹配。
+
+```conf
+# One rolling backup. Its parent directory must exist.
+backup=/boot/boot.img.bak
+```
+
+> 同样不建议改

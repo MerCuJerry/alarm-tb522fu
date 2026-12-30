@@ -4,17 +4,27 @@
 
 ## 执行约定
 
+接手设备时，先读 KIDult226 的 [y900-porting 入口 SKILL](https://github.com/KIDult2226/y900-porting/blob/main/.agents/skills/y900-porting/SKILL.md)，区分从 Android 首刷和维护已有 Arch 系统两条路线。查设备支持情况、发布资产及后续桌面配置时，从[上游 README](https://github.com/KIDult2226/y900-porting/blob/main/README.md) 进入。使用本仓库镜像时，固件打包和内核更新分别按本文第 6、8 节操作。
+
 - 先确认型号、当前阶段和已有输出。从第一个尚未完成的步骤继续。已进入系统时跳过刷写，已有用户时跳过创建，已安装固件时先验收。
 - 区分电脑与平板。除镜像准备、刷写和打开串口外，命令均在平板执行。没有设备访问权限时，一次给出当前步骤，等用户反馈关键输出再继续。
 - 命令失败或检查不符时停在当前步骤。记录执行身份、命令和错误输出，先排查原因。密码由用户在终端交互输入，无需发到对话里。
 
 ## 1. 准备镜像与刷写（电脑）
 
+**趁 Android 还能启动，先记录当前启动槽位。** 本方案目前不支持刷入 Linux 后切换槽位。若已启用 USB 调试并授权电脑，可在电脑上查询。
+
+```sh
+adb shell getprop ro.boot.slot_suffix
+```
+
+把返回的 `_a` 或 `_b` 和对应的 `boot_a` 或 `boot_b` 记在电脑上，留给第 8 节核对。若结果为空或无法确认当前槽位，先停止刷写。上游复现流程中的 `boot_b` 有特定槽位和固件版本前提，不能直接套用。
+
 确认设备为 Lenovo Y900（TB522FU），Bootloader 已解锁。优先使用本仓库同次发布的配套镜像。也可从以下项目获取，核对内核与 rootfs 内的模块版本匹配。
 
 | 来源 | 解压后 | 写入目标 |
 | --- | --- | --- |
-| [linux-y900](https://github.com/MerCuJerry/linux-y900) | Linux boot 镜像，如 `linux-y900-*.img` | 选定槽位的 `boot_a` 或 `boot_b` |
+| [linux-y900](https://github.com/MerCuJerry/linux-y900) | Linux boot 镜像，如 `linux-y900-*.img` | Android 当前启动槽位对应的 `boot_a` 或 `boot_b` |
 | [alarm-imagebuilder](https://github.com/MerCuJerry/alarm-imagebuilder/tree/y900) | `arch.img`，卷标为 `arch` 的 ext4 裸镜像 | `userdata` |
 
 若使用 imagebuilder 的 `alarm-image-aarch64` 产物，在解开归档后的目录校验并解压。
@@ -155,3 +165,36 @@ sudo journalctl -b -k -g 'firmware|ath12k|failed'
 ```
 
 交接时列出已验证的启动、容量、固件和联网状态，标明尚未验证的项目及保留的 vendor 镜像路径。后续配置参考 [y900-porting 复现流程](https://github.com/KIDult2226/y900-porting/blob/main/docs/REPRODUCE.md) 第 2.8 节及后续内容。
+
+## 8. 首次更新内核前配置 y900-bootimg（平板 · 普通用户）
+
+首次启动无需重新安装内核。以后安装或升级 `linux-y900` 前，先配置 `/etc/y900-bootimg.conf`。系统升级若包含内核，也会触发刷写。
+
+**先确认本次 Linux 实际从哪个 boot 槽位启动。** 对照第 1 节保存的 Android 槽位、实际刷写目标和本次启动记录，不能根据第 5 节挂载的 vendor 槽位推断。槽位不明或信息冲突时，停止配置和升级。
+
+```sh
+ls -l /dev/disk/by-partlabel/boot_{a,b}
+sudo cat /etc/y900-bootimg.conf
+```
+
+分区链接只能确认设备映射。向用户列出模板来源和目标分区，确认后再用平板上已有的编辑器修改配置，例如 `sudo vim /etc/y900-bootimg.conf`。保留已核实的配置，勿整段覆盖。
+
+| 配置项 | 填写原则 |
+| --- | --- |
+| `kernel` | 使用发行包时保留 `/boot/Image`，仅自定义内核时按实际路径调整。 |
+| `template` | 必填。优先使用单独保存的本机原始 boot 镜像，如已提取的 `/boot/boot.img`。也可使用已确认兼容的另一槽 boot 分区或提取出的 VBMeta。允许与 `device` 相同，但建议保留独立模板。 |
+| `device` | 必填。当前 Linux 从 A 槽启动时填 `/dev/disk/by-partlabel/boot_a`，从 B 槽启动时填 `/dev/disk/by-partlabel/boot_b`。写错可能覆盖 Android，或导致重启后内核与已安装模块不匹配。 |
+| `backup` | 保留 `/boot/boot.img.bak`。这是单份滚动备份，父目录必须存在，勿用作固定模板。 |
+
+保存后检查配置。检查通过仍需核对目标槽位。
+
+```sh
+sudo y900-bootimg check
+```
+
+仅协助首启或配置时，到此结束。用户授权更新后，正常安装或升级 `linux-y900` 即可。pacman 对安装或升级 `boot/Image` 的事务执行两个钩子。
+
+1. 事务前执行 `y900-bootimg check`。失败会中止事务，先修正配置，勿绕过检查。
+2. 事务后执行 `y900-bootimg flash`。若失败，软件包可能已更新，**先不要重启**。保留滚动备份和报错输出，排查刷写失败原因。
+
+刷写成功并重启后，用 `uname -r` 和 `ls -d "/usr/lib/modules/$(uname -r)"` 核对运行中的内核版本及对应模块目录。
