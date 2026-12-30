@@ -1,4 +1,4 @@
-# Y900（TB522FU）上的 Arch Linux ARM
+# Arch Linux ARM on Lenovo Y900 13 (TB522FU)
 
 从刷入 boot 和 rootfs 镜像，到首次启动、安装本机固件并连上 Wi-Fi，按使用方式选一份教程即可。
 

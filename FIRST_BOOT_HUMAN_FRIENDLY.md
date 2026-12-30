@@ -51,7 +51,7 @@
 
 | 文件 | 用途 | 刷入位置 |
 | --- | --- | --- |
-| `linux-y900-*.img` | boot 镜像 | 你想要的槽位的 `boot` 分区 |
+| `linux-y900-*.img` | boot 镜像 | 当前槽位的 `boot` 分区 |
 | `arch.img` | rootfs 镜像 | `userdata` 分区 |
 
 然后使用 9008 或者 fastboot（**未经测试**），按上表刷入镜像。
