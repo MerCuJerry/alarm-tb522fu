@@ -1,0 +1,167 @@
+# 为人类编写的 Y900（TB522FU）首次刷入启动流程
+
+> 既然点开这里了，你肯定是人类，对吧？
+
+## 负一、我最喜欢的写在前面
+
+首先，本人不为任何刷机失败负责，我想玩机的各位应该也都能理解。
+
+有问题可以在本仓库提 issue 告诉我。如果我很久没有回复，可以 ping 我一下。
+
+最后，你可以参考 KIDult226 佬的仓库 [**y900-porting**](https://github.com/KIDult2226/y900-porting) 中的复现流程，对照我的流程看看，以防我有一些没说清楚的地方。
+
+## 〇、准备的准备阶段
+
+想要刷 Arch Linux ARM，目前看来还是只能解锁 BL。你可以看看酷安关于免官方解锁 BL 的流程和帖子。
+
+以及，这里基本上要准备一些基础的刷机工具，例如 9008 和 adb 工具。
+
+## 一、准备阶段
+
+### 1. 下载资产
+
+先记住这俩仓库。
+
+- [**linux-y900**](https://github.com/MerCuJerry/linux-y900) 是我个人维护的 Y900 内核。跟上游 KIDult226 的区别在于，这个分支会生成 `linux-y900` 软件包，供 `y900-bootimg` 内核更新工具使用。而且我调整了 `init` 的生成方式，去掉了诸如每次开机解压 `modules.tar.gz` 这种我认为不是很优雅的方案。
+- [**alarm-imagebuilder**](https://github.com/MerCuJerry/alarm-imagebuilder/tree/y900) 用来生成 Arch Linux ARM 的首次启动镜像。`y900` 分支含有 Y900 需要的配置和镜像。
+
+**本仓库的 Release 应该也会提供第一次启动用的内核镜像和 rootfs 镜像。** ~~没有就是我忘了~~
+
+### 2. 刷入镜像
+
+> [!WARNING]
+> AI 和我说，**写入 `userdata` 会清空原有用户数据，记得提前备份。**
+
+~~都愿意看人类写的东西了，大哥哥不会还没有记得备份数据吧，不会吧~~
+
+下载并解压完毕之后，应该能看到类似下面这两个文件。
+
+| 文件 | 用途 | 刷入位置 |
+| --- | --- | --- |
+| `linux-y900-*.img` | boot 镜像 | 你想要的槽位的 `boot` 分区 |
+| `arch.img` | rootfs 镜像 | `userdata` 分区 |
+
+然后使用 9008 或者 fastboot（**未经测试**），按上表刷入镜像。
+
+## 二、首次启动
+
+### 1. 串口登录
+
+幸运的话，你能看到屏幕上在跑字了。同时 USB 串口也会被拉起，你可以插上电脑操作。
+
+串口可以使用 PuTTY 或者 `screen` 等各种各样的方式连接，我就不多说了，不会的话可以查百度（
+
+- 串口设备为 `/dev/ttyACM0`，参数为 `115200 8N1`。
+- 默认用户名为 `root`，密码为 `arch`。
+
+能登录上串口的话，恭喜你进入下一步。
+
+默认 root 密码我建议你这个时候就改了，不然你一会儿忘了，就有神秘兜帽男要来登录你的 Y900 帮你搞耍你的平板了（
+
+```sh
+passwd
+```
+
+> 这 AI 小姐又让我加 `passwd`，大哥哥都看人类教程了，总会用 `passwd` 吧（
+
+### 2. 扩容 rootfs
+
+直接丢命令。先查一下当前容量。
+
+```sh
+df -hT /
+```
+
+然后扩容。
+
+```sh
+dev=$(findmnt -nro MAJ:MIN /)
+if [ "$(findmnt -nro FSTYPE /)" = ext4 ] &&
+    grep -qx 'PARTNAME=userdata' "/sys/dev/block/$dev/uevent" &&
+    [ "$(blkid -s LABEL -o value "/dev/block/$dev")" = arch ]; then
+    resize2fs "/dev/block/$dev" && df -hT / /var/tmp
+else
+    echo "Unexpected root device; skipping resize" >&2
+fi
+```
+
+扩容后，根文件系统的容量应该接近本机 `userdata` 分区的大小。
+
+### 3. 创建用户并 su 过去
+
+下面用 `y900` 作为用户名，记得把命令里的用户名和家目录一起换成你喜欢的名字。
+
+```sh
+useradd -m -G wheel,video,render,input,audio -s /bin/bash y900
+passwd y900
+cp -R /root/linux-firmware-y900 /home/y900/
+cp /root/firmware-manifest.tsv /home/y900/
+chown -R y900: /home/y900/linux-firmware-y900
+chown -R y900: /home/y900/firmware-manifest.tsv
+```
+
+这个时候你也可以顺手改一下主机名。同样，`y900-arch` 也可以换成你喜欢的名字。
+
+```sh
+echo 'y900-arch' > /etc/hostname
+```
+
+然后 `su` 过去，或者重新登录到刚刚创建的用户。
+
+```sh
+su - y900
+```
+
+### 4. 提取 vendor 并临时挂载
+
+我的 rootfs 镜像中应该自带了提取 vendor 固件的实用工具。
+
+挂载哪个槽位的 vendor 分区就看你了，我个人认为 `a` 和 `b` 并无太多差别。不过挂载失败可以试试另一个槽位。
+
+```sh
+sudo /root/y900-mount-vendor a
+findmnt --mountpoint /mnt/vendor
+```
+
+这样就把 vendor 分区挂载到了 `/mnt/vendor` 上，为提取固件做准备。
+
+### 5. 打包本机专用的 linux-firmware-y900
+
+这里面包含了 Wi-Fi 固件、音频固件之类的，**请务必安装**。
+
+```sh
+cd ~/linux-firmware-y900
+FIRMWARE_MANIFEST="$HOME/firmware-manifest.tsv" VENDOR_DIR=/mnt/vendor makepkg -sir --noconfirm
+```
+
+> AI 同志告诉我，这里应该提醒你本地 manifest 会触发固件下载。
+>
+> 但是我极其极其极其极其确认，vendor 完整的情况下是一定不会触发固件下载的。如果真的触发了，请务必提 issue（
+
+再确认一遍 `linux-firmware-y900` 是否真的安装成功。
+
+```sh
+pacman -Q linux-firmware-y900
+pacman -Qk linux-firmware-y900
+```
+
+应该能看到「xxx 全部文件，**0 缺失文件**」。
+
+### 6. 连接网络
+
+确认固件安装完毕后，**卸载vendor并重启平板**。
+```sh
+sudo umount /mnt/vendor
+```
+
+再次启动后，看看网卡接口。
+
+```sh
+ip addr
+```
+
+如果你能看到 `wlp1s0` 或者类似的网卡接口，就说明你的驱动安装成功了。
+
+接着就可以使用 `nmcli` 之类的工具连接网络，然后 SSH 进去就行。
+
+接下来的步骤我有点懒了，而且和原仓库区别不大，可以参考 [**y900-porting**](https://github.com/KIDult2226/y900-porting) 的复现流程中 **2.8** 之后的内容。
