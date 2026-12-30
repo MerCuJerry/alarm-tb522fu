@@ -2,6 +2,8 @@
 
 目标是让平板从 Arch Linux ARM 启动，扩容根文件系统，安装从本机 Android vendor 提取的固件，并在重启后验证网络。手动操作可参考[人类版](FIRST_BOOT_HUMAN_FRIENDLY.md)。
 
+维护者于 2026-12-31 重新刷机，确认首次启动、固件提取与安装、SSH 登录可完成。协助其他设备时，仍以当前设备的实际输出为准。
+
 ## 执行约定
 
 接手设备时，先读 KIDult226 的 [y900-porting 入口 SKILL](https://github.com/KIDult2226/y900-porting/blob/main/.agents/skills/y900-porting/SKILL.md)，区分从 Android 首刷和维护已有 Arch 系统两条路线。查设备支持情况、发布资产及后续桌面配置时，从[上游 README](https://github.com/KIDult2226/y900-porting/blob/main/README.md) 进入。使用本仓库镜像时，固件打包和内核更新分别按本文第 6、8 节操作。
@@ -39,7 +41,9 @@ sha256sum -c SHA256SUMS && zstd -d arch.img.zst
 
 ## 2. 串口登录（平板 · root）
 
-电脑通过 USB 连接平板，用 PuTTY 或 screen 打开对应串口。Linux 上通常是 `/dev/ttyACM0`，参数为 115200 8N1。使用临时账号 `root`、密码 `arch` 登录。若已改密，使用现有密码。若停在 initramfs 维护终端，先检查启动日志，勿继续扩容。
+电脑通过 USB 连接平板，用 PuTTY 或 screen 打开对应串口。Linux 上通常是 `/dev/ttyACM0`，参数为 115200 8N1。若打开串口后一片空白，先按两次回车，仍无响应再核对端口和串口参数。
+
+使用临时账号 `root`、密码 `arch` 登录。若已改密，使用现有密码。若停在 initramfs 维护终端，先检查启动日志，勿继续扩容。
 
 首次登录先修改临时密码。
 
@@ -111,10 +115,18 @@ su - y900
 
 ```sh
 sudo /root/y900-mount-vendor a
-findmnt --mountpoint /mnt/vendor
+findmnt -R -o TARGET,SOURCE,OPTIONS --mountpoint /mnt/vendor
 ```
 
-确认脚本成功且挂载选项含 `ro`。若所选槽位缺少有效 vendor，确认挂载点空闲后可换 `b`。空间不足或权限错误应先处理对应原因。记下脚本输出的 `Image` 路径，卸载后该镜像仍会保留。
+确认脚本成功，挂载树包含以下三个只读挂载点（选项含 `ro`）。三个分区必须来自同一槽位。
+
+| 挂载点 | 来源（以 A 槽为例） |
+| --- | --- |
+| `/mnt/vendor` | 从 `super` 提取的 `vendor_a`，通常显示为 loop 设备 |
+| `/mnt/vendor/firmware_mnt` | `modem_a` |
+| `/mnt/vendor/bt_firmware` | `bluetooth_a` |
+
+若只看到顶层挂载，先核对镜像内的挂载脚本是否支持两个子挂载。若所选槽位缺少有效固件，确认原挂载已卸载后可换另一槽位重试。新版脚本在挂载后删除临时镜像的目录项，卸载后释放空间。
 
 ## 6. 打包并安装固件（平板 · 普通用户）
 
@@ -125,17 +137,17 @@ cd ~/linux-firmware-y900 &&
     FIRMWARE_MANIFEST="$HOME/firmware-manifest.tsv" VENDOR_DIR=/mnt/vendor makepkg -sir --noconfirm
 ```
 
-当前清单所需文件齐全时，固件脚本可离线完成，日志应显示 `0 remote`。若出现下载，先区分 pacman 安装构建依赖与固件脚本下载。后者需检查清单路径、vendor 槽位、音频固件及 CDSP 文件是否齐全。CDSP 缺件会触发整组下载。确认文件齐全仍触发固件下载时，保留日志并反馈给维护者。
+当前清单所需文件齐全时，固件脚本可离线完成，日志应显示 `0 remote`。若出现下载，先区分 pacman 安装构建依赖与固件脚本下载。若是固件脚本请求下载，先回到第 5 节核对三个挂载点，再检查本地清单路径、音频固件和 CDSP 文件。CDSP 缺件会触发整组下载。修复挂载或补齐本机固件后重新打包，无需重刷系统。文件齐全仍触发下载时，保留日志并反馈给维护者。
 
 ```sh
 pacman -Q linux-firmware-y900
 pacman -Qk linux-firmware-y900
 ```
 
-确认包已安装且缺失文件数为 0。告知用户串口会断开，确认可以重启平板后执行。
+确认包已安装且缺失文件数为 0。确认挂载树内只有本次固件提取使用的挂载点。告知用户串口会断开，确认可以重启平板后执行。
 
 ```sh
-sudo umount /mnt/vendor && sudo systemctl reboot
+sudo umount -R /mnt/vendor && sudo systemctl reboot
 ```
 
 ## 7. 重启验收（平板 · 普通用户）
@@ -164,7 +176,7 @@ ls /usr/lib/modules
 sudo journalctl -b -k -g 'firmware|ath12k|failed'
 ```
 
-交接时列出已验证的启动、容量、固件和联网状态，标明尚未验证的项目及保留的 vendor 镜像路径。后续配置参考 [y900-porting 复现流程](https://github.com/KIDult2226/y900-porting/blob/main/docs/REPRODUCE.md) 第 2.8 节及后续内容。
+交接时分别记录启动、根容量、固件、联网和 SSH 登录的验证结果。未实际登录时，将 SSH 标为未验证。提醒用户首次更新内核前完成第 8 节配置。
 
 ## 8. 首次更新内核前配置 y900-bootimg（平板 · 普通用户）
 
@@ -198,3 +210,7 @@ sudo y900-bootimg check
 2. 事务后执行 `y900-bootimg flash`。若失败，软件包可能已更新，**先不要重启**。保留滚动备份和报错输出，排查刷写失败原因。
 
 刷写成功并重启后，用 `uname -r` 和 `ls -d "/usr/lib/modules/$(uname -r)"` 核对运行中的内核版本及对应模块目录。
+
+## 9. 后续配置
+
+继续配置桌面和设备功能时，参考 [y900-porting 复现流程](https://github.com/KIDult2226/y900-porting/blob/main/docs/REPRODUCE.md) 第 2.8 节及后续内容。
