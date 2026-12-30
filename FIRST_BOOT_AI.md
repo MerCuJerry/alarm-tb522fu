@@ -168,7 +168,16 @@ nmcli --ask device wifi connect "YOUR_SSID"
 ip addr
 ```
 
-确认无线接口已连接并获得 IP。需要 SSH 时，从电脑用普通用户连接平板的实际地址。若没有无线接口，先收集以下输出，按日志核对固件路径和内核模块版本。
+确认无线接口已连接并获得 IP 后，立即初始化 pacman 密钥环并导入 Arch Linux ARM 的签名密钥。
+
+```sh
+sudo pacman-key --init
+sudo pacman-key --populate archlinuxarm
+```
+
+确认两条命令均成功后再安装或升级软件包。若初始化或导入失败，保留报错并排查，勿关闭签名验证。
+
+需要 SSH 时，从电脑用普通用户连接平板的实际地址。若没有无线接口，先收集以下输出，按日志核对固件路径和内核模块版本。
 
 ```sh
 uname -r
@@ -176,7 +185,7 @@ ls /usr/lib/modules
 sudo journalctl -b -k -g 'firmware|ath12k|failed'
 ```
 
-交接时分别记录启动、根容量、固件、联网和 SSH 登录的验证结果。未实际登录时，将 SSH 标为未验证。提醒用户首次更新内核前完成第 8 节配置。
+交接时分别记录启动、根容量、固件、联网、pacman 密钥环初始化和 SSH 登录的验证结果。未实际登录时，将 SSH 标为未验证。提醒用户首次更新内核前完成第 8 节配置。
 
 ## 8. 首次更新内核前配置 y900-bootimg（平板 · 普通用户）
 
