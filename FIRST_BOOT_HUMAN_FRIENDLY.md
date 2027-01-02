@@ -19,7 +19,7 @@
 
 有问题可以在本仓库提 issue 告诉我。如果我很久没有回复，可以 ping 我一下。
 
-最后，你可以参考 KIDult226 佬的仓库 [**y900-porting**](https://github.com/KIDult2226/y900-porting) 中的复现流程，对照我的流程看看，以防我有一些没说清楚的地方。
+最后，你可以参考 KIDult226 佬的仓库 [**y900-porting**](https://github.com/KIDult2226/Y900-13-TB522FU-Linux-Mainline) 中的复现流程，对照我的流程看看，以防我有一些没说清楚的地方。
 
 ## 〇、准备的准备阶段
 
@@ -33,9 +33,10 @@
 
 ### 1. 下载资产
 
-先记住这俩仓库。
+先记住这仨仓库。
 
-- [**linux-y900**](https://github.com/MerCuJerry/linux-y900) 是我个人维护的 Y900 内核。跟上游 KIDult226 的区别在于，这个分支会生成 `linux-y900` 软件包，供 `y900-bootimg` 内核更新工具使用。而且我调整了 `init` 的生成方式，去掉了诸如每次开机解压 `modules.tar.gz` 这种我认为不是很优雅的方案。
+- [**linux-y900**](https://github.com/MerCuJerry/linux-y900) 是我个人维护的 Y900 内核源码。跟上游 KIDult226 的区别在于这个分支会含有我自己对于源码的精简和移植，而且去掉了所有构建流程脚本以及树外模块，会在上游发布正式版以及Release Candidate的时候跟进，但不会激进的合并还未合并进上游的任何提交以及还没有正式发布的提交。
+- [**tb522fu-bsp**](https://github.com/MerCuJerry/tb522fu-bsp) 是我个人维护的 Y900 内核构建包。这个仓库会生成 `linux-y900` 软件包，供 `y900-bootimg` 内核更新工具使用。所有会放在initramfs的工具全部从头构建而不是提供来源不明的二进制包，保证二进制干净而且可自定义。
 - [**alarm-imagebuilder**](https://github.com/MerCuJerry/alarm-imagebuilder/tree/y900) 用来生成 Arch Linux ARM 的首次启动镜像。`y900` 分支含有 Y900 需要的配置和镜像。
 
 **本仓库的 Release 应该也会提供第一次启动用的内核镜像和 rootfs 镜像。** ~~没有就是我忘了~~
@@ -214,7 +215,7 @@ sudo nano /etc/y900-bootimg.conf
 # Uncompressed arm64 kernel with built-in initramfs.
 kernel=/boot/Image
 ```
-
+> 会在未来和linux-y900的软件包的内核存放地址一起修改为vmlinux-y900
 > 不建议改，当然你是小众嘉豪自己打包就无视建议（
 
 ```conf
@@ -246,4 +247,4 @@ backup=/boot/boot.img.bak
 
 > 折腾硬件哪来的最后，大哥哥别做梦了。
 
-但是接下来的步骤我有点懒了，而且和原仓库区别不大，可以参考 [**y900-porting**](https://github.com/KIDult2226/y900-porting) 的复现流程中 **2.8** 之后的内容。
+但是接下来的步骤我有点懒了，而且和原仓库区别不大，可以参考 [**y900-porting**](https://github.com/KIDult2226/Y900-13-TB522FU-Linux-Mainline) 的复现流程中 **2.8** 之后的内容。

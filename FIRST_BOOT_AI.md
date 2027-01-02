@@ -6,7 +6,7 @@
 
 ## 执行约定
 
-接手设备时，先读 KIDult226 的 [y900-porting 入口 SKILL](https://github.com/KIDult2226/y900-porting/blob/main/.agents/skills/y900-porting/SKILL.md)，区分从 Android 首刷和维护已有 Arch 系统两条路线。查设备支持情况、发布资产及后续桌面配置时，从[上游 README](https://github.com/KIDult2226/y900-porting/blob/main/README.md) 进入。使用本仓库镜像时，固件打包和内核更新分别按本文第 6、8 节操作。
+接手设备时，先读 KIDult226 的 [y900-porting 入口 SKILL](https://github.com/KIDult2226/Y900-13-TB522FU-Linux-Mainline/blob/main/.agents/skills/y900-porting/SKILL.md)，区分从 Android 首刷和维护已有 Arch 系统两条路线。查设备支持情况、发布资产及后续桌面配置时，从[上游 README](https://github.com/KIDult2226/Y900-13-TB522FU-Linux-Mainline/blob/main/README.md) 进入。使用本仓库镜像时，固件打包和内核更新分别按本文第 6、8 节操作。
 
 - 先确认型号、当前阶段和已有输出。从第一个尚未完成的步骤继续。已进入系统时跳过刷写，已有用户时跳过创建，已安装固件时先验收。
 - 区分电脑与平板。除镜像准备、刷写和打开串口外，命令均在平板执行。没有设备访问权限时，一次给出当前步骤，等用户反馈关键输出再继续。
@@ -22,11 +22,13 @@ adb shell getprop ro.boot.slot_suffix
 
 把返回的 `_a` 或 `_b` 和对应的 `boot_a` 或 `boot_b` 记在电脑上，留给第 8 节核对。若结果为空或无法确认当前槽位，先停止刷写。上游复现流程中的 `boot_b` 有特定槽位和固件版本前提，不能直接套用。
 
-确认设备为 Lenovo Y900（TB522FU），Bootloader 已解锁。优先使用本仓库同次发布的配套镜像。也可从以下项目获取，核对内核与 rootfs 内的模块版本匹配。
+确认设备为 Lenovo Y900（TB522FU），Bootloader 已解锁。优先使用本仓库同次发布的配套镜像。若单独获取镜像，先核对内核版本与 rootfs 中的模块版本是否一致。
+
+[linux-y900](https://github.com/MerCuJerry/linux-y900) 维护内核源码。[tb522fu-bsp](https://github.com/MerCuJerry/tb522fu-bsp) 从源码构建 initramfs 中的工具，并将内核和模块打包为 `linux-y900`，供第 8 节更新内核时使用。首刷需要完整的 Android boot 镜像。若只有裸内核 `Image` 或 pacman 软件包，先停止刷写。
 
 | 来源 | 解压后 | 写入目标 |
 | --- | --- | --- |
-| [linux-y900](https://github.com/MerCuJerry/linux-y900) | Linux boot 镜像，如 `linux-y900-*.img` | Android 当前启动槽位对应的 `boot_a` 或 `boot_b` |
+| 本仓库 Release | Linux boot 镜像，如 `linux-y900-*.img` | Android 当前启动槽位对应的 `boot_a` 或 `boot_b` |
 | [alarm-imagebuilder](https://github.com/MerCuJerry/alarm-imagebuilder/tree/y900) | `arch.img`，卷标为 `arch` 的 ext4 裸镜像 | `userdata` |
 
 若使用 imagebuilder 的 `alarm-image-aarch64` 产物，在解开归档后的目录校验并解压。
@@ -37,7 +39,7 @@ sha256sum -c SHA256SUMS && zstd -d arch.img.zst
 
 **写入 userdata 会覆盖原有用户数据，写入 boot 会替换所选槽位的启动镜像。** 写入前向用户列出设备、镜像和目标分区，确认已备份、目标槽位明确且用户授权刷写。缺少任一项就停止。
 
-9008 操作参考 KIDult226 的 [y900-porting 复现流程](https://github.com/KIDult2226/y900-porting/blob/main/docs/REPRODUCE.md)。按本机分区表和解压后的实际镜像大小确定写入范围，不照搬示例扇区数。fastboot 路径未经本项目验证。刷完从写入 Linux boot 的槽位启动。
+9008 操作参考 KIDult226 的 [y900-porting 复现流程](https://github.com/KIDult2226/Y900-13-TB522FU-Linux-Mainline/blob/main/docs/REPRODUCE.md)。按本机分区表和解压后的实际镜像大小确定写入范围，不照搬示例扇区数。fastboot 路径未经本项目验证。刷完从写入 Linux boot 的槽位启动。
 
 ## 2. 串口登录（平板 · root）
 
@@ -202,7 +204,7 @@ sudo cat /etc/y900-bootimg.conf
 
 | 配置项 | 填写原则 |
 | --- | --- |
-| `kernel` | 使用发行包时保留 `/boot/Image`，仅自定义内核时按实际路径调整。 |
+| `kernel` | 当前发行包使用 `/boot/Image`。计划将内核文件改名为 `vmlinux-y900`，请勿提前修改配置。新版本发布后，按对应软件包的安装路径和配置模板核对。自定义内核按实际路径填写。 |
 | `template` | 必填。优先使用单独保存的本机原始 boot 镜像，如已提取的 `/boot/boot.img`。也可使用已确认兼容的另一槽 boot 分区或提取出的 VBMeta。允许与 `device` 相同，但建议保留独立模板。 |
 | `device` | 必填。当前 Linux 从 A 槽启动时填 `/dev/disk/by-partlabel/boot_a`，从 B 槽启动时填 `/dev/disk/by-partlabel/boot_b`。写错可能覆盖 Android，或导致重启后内核与已安装模块不匹配。 |
 | `backup` | 保留 `/boot/boot.img.bak`。这是单份滚动备份，父目录必须存在，勿用作固定模板。 |
@@ -222,4 +224,4 @@ sudo y900-bootimg check
 
 ## 9. 后续配置
 
-继续配置桌面和设备功能时，参考 [y900-porting 复现流程](https://github.com/KIDult2226/y900-porting/blob/main/docs/REPRODUCE.md) 第 2.8 节及后续内容。
+继续配置桌面和设备功能时，参考 [y900-porting 复现流程](https://github.com/KIDult2226/Y900-13-TB522FU-Linux-Mainline/blob/main/docs/REPRODUCE.md) 第 2.8 节及后续内容。
